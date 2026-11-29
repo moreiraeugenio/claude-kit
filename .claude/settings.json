@@ -1,6 +1,7 @@
 {
   "enabledPlugins": {
-    "ck-git@claude-kit": true
+    "ck-git@claude-kit": true,
+    "ck-github@claude-kit": true
   },
   "extraKnownMarketplaces": {
     "claude-kit": {
