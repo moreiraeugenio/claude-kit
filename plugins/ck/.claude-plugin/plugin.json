@@ -1,7 +1,7 @@
 {
   "name": "ck",
-  "description": "claude-kit tooling: /ck:setup enables and installs claude-kit plugins in a project; /ck:sync reviews a project against the plugins you pick and brings it in line.",
-  "version": "2.0.0",
+  "description": "claude-kit tooling, installed first in each project: /ck:setup enables and installs claude-kit plugins in the project; /ck:sync reviews it against the plugins you pick and brings it in line.",
+  "version": "2.1.0",
   "author": {
     "name": "Eugenio Moreira",
     "email": "me@eugeniomoreira.com"

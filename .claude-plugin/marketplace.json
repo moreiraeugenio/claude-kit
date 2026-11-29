@@ -33,8 +33,8 @@
     {
       "name": "ck",
       "source": "./plugins/ck",
-      "description": "claude-kit tooling, installed once per user: /ck:setup picks and installs plugins for a project; /ck:sync asks which plugins to sync against (enabled or not, installed vs latest version), reviews the project against their latest rules and fixes it.",
-      "version": "2.0.0"
+      "description": "claude-kit tooling, installed first in each project (project scope) and kept enabled there: /ck:setup picks and installs the other plugins for the project; /ck:sync asks which plugins to sync against (enabled or not, installed vs latest version), reviews the project against their latest rules and fixes it.",
+      "version": "2.1.0"
     }
   ]
 }

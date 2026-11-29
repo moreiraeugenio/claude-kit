@@ -1,6 +1,6 @@
 # claude-kit
 
-My reusable Claude Code skills, agents and commands, packaged as a [plugin marketplace](https://code.claude.com/docs/en/plugins/marketplace-reference). Each project opts in through its own committed `.claude/settings.json`, so nothing but the small `ck` tooling plugin is installed globally, and it works on any machine or account that clones the project.
+My reusable Claude Code skills, agents and commands, packaged as a [plugin marketplace](https://code.claude.com/docs/en/plugins/marketplace-reference). Each project opts in through its own committed `.claude/settings.json`, so nothing is installed globally, and it works on any machine or account that clones the project.
 
 ## Plugins
 
@@ -10,28 +10,28 @@ My reusable Claude Code skills, agents and commands, packaged as a [plugin marke
 | `ck-infra` | Railway: IaC in `.railway/` with one TypeScript file per service and its own `package.json` (`plan`, `apply`, `deploy:<service>` scripts), no `railway.json`, the Railway project named exactly like the git repo (`contention` → `contention`, never a random generated name), deploys via `railway up` (never a linked GitHub repo), every service and database built from a Dockerfile (no templates), role-based names like `database` / `database-data`, every service, volume and bucket in `us-east4-eqdc4a` (US East, the region closest to Brazil), memory and volume sizes in whole GB so the dashboard shows them as set. `/ck-infra:sync` reviews the whole project against it and fixes it. |
 | `ck-git` | Commits and pushes: asks once per project whether it's solo or team (saved in a committed `.claude/git-workflow.json`). Solo commits and pushes straight to main, never branching unless asked; team uses the workflow picked at setup. Claude asks to commit and push after every change (Stop hook). `/ck-git:commit` commits and pushes everything on demand, including changes you made by hand. `/ck-git:sync` reviews the project's git setup against it. |
 | `ck-github` | GitHub automation guard: no GitHub Actions workflow, custom action (`.github/actions/`) or Dependabot config is created, changed, deleted or run (`gh workflow run`) without your explicit approval. Every workflow and its triggers (when it runs) are listed in a committed `.claude/github-automation.json`. New workflows are manual-only (`workflow_dispatch`) unless you pick automatic triggers. A PreToolUse hook (needs `python3`) blocks workflow files whose `on:` doesn't match the approved list and asks you before every change to that list, so your click on the prompt is the approval. `/ck-github:sync` lists the existing workflows and when they run, and asks you to approve each one. |
-| `ck` | Installed once per machine (user scope), not per project. `/ck:setup` asks which plugins to enable in the current project, then writes `.claude/settings.json` and installs them. `/ck:sync` asks which plugins to sync against (enabled or not) and shows each one's status (installed version vs latest). Then it reviews the project against their latest rules, shows the findings and fixes them. Pass names to skip the question: `/ck:setup ck-infra ck-git`, `/ck:sync ck-infra`. |
+| `ck` | Installed first in each project (project scope), then used to set up the others; it stays enabled there, so everyone who clones the project gets it too. `/ck:setup` asks which plugins to enable in the current project, then writes `.claude/settings.json` and installs them. `/ck:sync` asks which plugins to sync against (enabled or not) and shows each one's status (installed version vs latest). Then it reviews the project against their latest rules, shows the findings and fixes them. Pass names to skip the question: `/ck:setup ck-infra ck-git`, `/ck:sync ck-infra`. |
 
 ## Quick start
 
-Once per machine, install the `ck` plugin for your user:
+In each project, from its root, install the `ck` plugin for that project first:
 
 ```bash
-claude plugin marketplace add moreiraeugenio/claude-kit
-claude plugin install ck@claude-kit
+claude plugin marketplace add moreiraeugenio/claude-kit --scope project
+claude plugin install ck@claude-kit --scope project
 ```
 
-Then in any project:
+Then `/reload-plugins` and:
 
 1. `/ck:setup`: pick the plugins, and it enables and installs them.
 2. `/reload-plugins`
 3. `/ck:sync`: brings the codebase in line with them. Run it again whenever a plugin changes.
 
-Anyone else who clones the project gets the enabled plugins from its committed `.claude/settings.json`, and doesn't need `ck` (see below). The prompts further down do the same as the two commands without installing `ck`.
+Anyone else who clones the project gets the enabled plugins, `ck` included, from its committed `.claude/settings.json`. The prompts further down do the same as the two commands without installing `ck`.
 
 ## Enable it in a project
 
-Copy [`templates/project-settings.json`](templates/project-settings.json) to `.claude/settings.json` in the project (merge the keys if that file already exists), keep only the plugins the project needs under `enabledPlugins`, and commit it.
+Copy [`templates/project-settings.json`](templates/project-settings.json) to `.claude/settings.json` in the project (merge the keys if that file already exists), keep `ck` plus the plugins the project needs under `enabledPlugins`, and commit it.
 
 ```json
 {
@@ -42,6 +42,7 @@ Copy [`templates/project-settings.json`](templates/project-settings.json) to `.c
     }
   },
   "enabledPlugins": {
+    "ck@claude-kit": true,
     "ck-frontend@claude-kit": true,
     "ck-infra@claude-kit": true
   }
@@ -68,7 +69,7 @@ Use these where `ck` isn't installed: they do what `/ck:setup` and `/ck:sync` do
 ```
 Set up the claude-kit plugin marketplace (github: moreiraeugenio/claude-kit) for this project.
 
-1. Read https://github.com/moreiraeugenio/claude-kit/blob/main/.claude-plugin/marketplace.json and the Plugins table in the README to see what every plugin does. Leave out `ck`: it's installed per user, not per project.
+1. Read https://github.com/moreiraeugenio/claude-kit/blob/main/.claude-plugin/marketplace.json and the Plugins table in the README to see what every plugin does. Always include `ck` (the setup tooling) in `enabledPlugins`, without asking about it.
 2. Look at this project's stack and tooling to work out which plugins fit. Workflow plugins (for example git or commit conventions) fit any project, not only a particular stack.
 3. Let me choose with the AskUserQuestion tool, as a multi-select question. Each plugin is one option: the label is the plugin name, and the description is one short line on what it does. Add "(Recommended)" to the label of the plugins that fit this project and put them first. The tool allows at most 4 options per question, so if there are more plugins, split them across several questions (up to 4 per call) grouped by area.
 4. Edit `.claude/settings.json` in the project root. Create the file and the `.claude/` folder if they don't exist. If the file already exists, merge these keys in and keep every other setting. If `enabledPlugins` or `extraKnownMarketplaces` already exist, add to them instead of replacing them:

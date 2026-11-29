@@ -6,6 +6,7 @@
     }
   },
   "enabledPlugins": {
+    "ck@claude-kit": true,
     "ck-frontend@claude-kit": true,
     "ck-infra@claude-kit": true
   }
