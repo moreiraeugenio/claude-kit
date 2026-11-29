@@ -1,0 +1,7 @@
+{
+  "name": "ck-github",
+  "description": "GitHub automation guard: no GitHub Actions workflow, custom action or Dependabot config is created, changed, deleted or run without the user's explicit approval, and every workflow's triggers (when it runs) are approved in a committed list.",
+  "version": "1.0.0",
+  "author": { "name": "Eugenio Moreira", "email": "me@eugeniomoreira.com" },
+  "repository": "https://github.com/moreiraeugenio/claude-kit"
+}

@@ -25,6 +25,12 @@
       "version": "2.0.0"
     },
     {
+      "name": "ck-github",
+      "source": "./plugins/ck-github",
+      "description": "GitHub automation guard: no GitHub Actions workflow, custom action or Dependabot config is created, changed, deleted or run without explicit approval, and every workflow's triggers (when it runs: manual by default, push, PR, schedule) are approved in a committed .claude/github-automation.json, enforced by a PreToolUse hook.",
+      "version": "1.0.0"
+    },
+    {
       "name": "ck",
       "source": "./plugins/ck",
       "description": "claude-kit tooling, installed once per user: /ck:setup picks and installs plugins for a project; /ck:sync asks which plugins to sync against (enabled or not, installed vs latest version), reviews the project against their latest rules and fixes it.",
