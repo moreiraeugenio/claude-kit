@@ -1,5 +1,5 @@
 ---
-description: Review the whole project against the latest infra plugin rules (Railway IaC, CLI deploys, Dockerfiles, role-based names) and bring it in line.
+description: Review the whole project against the latest infra plugin rules (infra/ layout, Railway IaC, OpenTofu outside Railway, CLI deploys, Dockerfiles, role-based names) and bring it in line.
 argument-hint: "[optional focus, e.g. a folder or a single skill]"
 ---
 

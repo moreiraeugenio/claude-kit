@@ -15,8 +15,8 @@
     {
       "name": "ck-infra",
       "source": "./plugins/ck-infra",
-      "description": "Infrastructure conventions: Railway IaC in .railway/ (one TypeScript file per service, own package.json with plan/apply/deploy scripts), Railway project named exactly like the git repo, railway up deploys (no GitHub link), Dockerfile-built services and databases, role-based names like database / database-data, us-east4-eqdc4a region (closest to Brazil), memory and volume sizes in whole GB.",
-      "version": "2.3.0"
+      "description": "Infrastructure conventions: all infrastructure in infra/, one folder per tool. Railway IaC in infra/railway/ (one TypeScript file per service, own package.json with plan/apply/deploy scripts), Railway project named exactly like the git repo, railway up deploys (no GitHub link), Dockerfile-built services and databases (infra/images/), role-based names like database / database-data, us-east4-eqdc4a region (closest to Brazil), memory and volume sizes in whole GB. OpenTofu in infra/tofu/ only for what's outside Railway: one root, a file per concern, exact pins, state in Cloudflare R2 with lockfile locking.",
+      "version": "3.0.0"
     },
     {
       "name": "ck-git",
