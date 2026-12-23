@@ -21,7 +21,7 @@ Apply these rules to every Railway task, even if the user did not mention them. 
 | Size memory and volumes in whole GB, only through `limits(cpu, memoryGB)` and `volumeSize(gb)` (section 5a) | Raw `memoryBytes` / `sizeMB` values, MB amounts (`500`), or fractions of a GB: the dashboard shows GB and displays anything else rounded or oddly |
 | Put every service, volume and bucket in `us-east4-eqdc4a` (US East, Virginia), the region closest to Brazil (`IN_REGION`, `REGION`, `BUCKET_REGION`, section 5b) | Leaving the region unset (Railway's default), or any other region unless the user asks for it |
 
-Why: one reviewed file is the source of truth (plan before apply, no drift); all infrastructure lives under one `infra/` folder, one subfolder per tool, so adding OpenTofu doesn't scatter it; each resource has exactly one owner tool, so the tools never fight over it; the project is named like the repo, so it is easy to find in the dashboard and CLI; deploys happen only when we say so; the Dockerfile pins the exact image and version, and it runs the same locally; generic names survive switching Postgres versions or engines and keep variable references (`${{database.…}}`) stable across projects; small limits cap the bill and a runaway process, and volumes can be grown later but not shrunk; our users are in Brazil, and US East has the lowest latency to them, with every service next to its data on the private network.
+Why: one reviewed file is the source of truth (plan before apply, no drift); all infrastructure lives under one `infra/` folder, one subfolder per tool, so adding OpenTofu doesn't scatter it; each resource has exactly one owner tool, so the tools never fight over it; the project is named like the repo, so it is easy to find in the dashboard and CLI; deploys happen only when we say so; the Dockerfile pins the image's `major.minor`, it runs the same locally, and Dependabot proposes each new minor; generic names survive switching Postgres versions or engines and keep variable references (`${{database.…}}`) stable across projects; small limits cap the bill and a runaway process, and volumes can be grown later but not shrunk; our users are in Brazil, and US East has the lowest latency to them, with every service next to its data on the private network.
 
 ## 2. Names
 
@@ -291,20 +291,58 @@ Moving an existing project: a service's region change redeploys it in the new re
 
 ## 6. Dockerfiles
 
-Pin the major version, never `latest`. Infrastructure Dockerfiles live in `infra/images/<service>/` and stay minimal; config lives in env vars.
+Pin `major.minor` of an official image (`postgres:19.0`, `redis:8.12`), never only the major and never `latest`: the build is the same until someone decides to change it. Dependabot (section 6a) proposes each new minor as a pull request, so security and bug fixes still arrive. Infrastructure Dockerfiles live in `infra/images/<service>/` and stay minimal; config lives in env vars.
+
+A new service always starts on the latest stable release on Docker Hub, never a version from memory or from the examples below. Check it when writing the Dockerfile; this skips `beta` / `rc` and variant tags:
+
+```bash
+IMAGE=postgres   # or redis, ...
+curl -s "https://hub.docker.com/v2/repositories/library/$IMAGE/tags?page_size=100" \
+  | python3 -c "import json,re,sys; print('.'.join(map(str, max(tuple(map(int, t['name'].split('.'))) for t in json.load(sys.stdin)['results'] if re.fullmatch(r'\d+\.\d+', t['name'])))))"
+```
+
+An existing database keeps its major: a new major can't read the old data folder, so moving up needs a dump and restore or `pg_upgrade`, planned with the user and never as a side effect of another change. A minor update only restarts the database on the same data.
+
+Postgres uses the Debian variant (the default tag, `postgres:<major>.<minor>`), never `-alpine`: Alpine's musl libc has no system locales such as `pt_BR.UTF-8`, so text sorting and comparison (accents, `ç`) behave differently, and extensions and tooling are less tested on it. The image size saved doesn't matter on Railway.
+
+Examples (the versions were the latest when this was written: check again for a new service):
 
 ```dockerfile
 # infra/images/database/Dockerfile
-FROM postgres:17-alpine
+FROM postgres:19.0
 ```
 
 ```dockerfile
 # infra/images/cache/Dockerfile
-FROM redis:7-alpine
+FROM redis:8.12-alpine
 CMD ["sh", "-c", "exec redis-server --requirepass \"$REDIS_PASSWORD\" --appendonly yes --dir /data"]
 ```
 
 App Dockerfiles stay in the app's folder: multi-stage build, run as a non-root user, listen on `$PORT`, bind to `::` (Railway's private network is IPv6), add a `.dockerignore`.
+
+### 6a. Dependabot
+
+Every project with Dockerfiles has `.github/dependabot.yml` with a `docker` entry listing every folder that holds a Dockerfile (`infra/images/*` and the app folders). It opens a pull request when a new minor or patch of a base image comes out, and never for a major:
+
+```yaml
+# .github/dependabot.yml
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /infra/images/database
+      - /api
+    schedule:
+      interval: weekly
+    ignore:
+      # A new major needs a planned migration (section 6), never an automatic PR.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+```
+
+- Add the folder whenever you add a Dockerfile, and remove it with the Dockerfile.
+- This is GitHub automation: with the ck-github plugin, creating or changing this file needs the user's approval on the permission prompt.
+- Merging a Dependabot PR doesn't deploy anything (no GitHub link, section 1). Tell the user to run `pnpm deploy:<service>` afterwards; for `database` that restarts Postgres on the new minor.
 
 ## 7. Deploy
 
@@ -328,6 +366,8 @@ grep -n 'REGION = ' infra/railway/shared.ts                                     
 grep -n 'project("' infra/railway/railway.ts                                        # the repo's name
 grep -c -- "--file infra/railway/railway.ts" infra/railway/package.json             # 2: plan and apply
 railway status --json | grep -m1 '"name"'                                           # linked project is named like the repo
+grep -rhE '^FROM ' infra/images */Dockerfile Dockerfile 2>/dev/null | grep -vE ':[0-9]+\.[0-9]+'   # should be empty: every image pins major.minor (multi-stage app builds included)
+grep -n 'package-ecosystem: docker' .github/dependabot.yml   # present, and lists every folder with a Dockerfile
 (cd infra/railway && pnpm typecheck)
 (cd infra/railway && pnpm plan --detailed-exit-code)                               # exit 0: no drift
 ```
