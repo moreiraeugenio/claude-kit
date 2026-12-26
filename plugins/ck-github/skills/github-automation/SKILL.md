@@ -29,7 +29,7 @@ GitHub automation runs code, spends Actions minutes and can deploy or publish on
 
    `on` is the workflow's top-level `on:` block as YAML text (the value after `on:` plus its indented lines, dedented, without comments). It covers the events and their filters (branches, paths, cron times, input fields). `summary` is one plain-words line on what it does and when it runs.
 3. **New workflows are manual-only by default**: `on: workflow_dispatch:`. Automatic triggers (`push`, `pull_request`, `pull_request_target`, `schedule`, `release`, `workflow_run`, and so on) are added only when the user explicitly picks them.
-4. **Custom actions (`.github/actions/`) and Dependabot (`.github/dependabot.yml`)** aren't listed, but every change to them needs the user's approval, the same as below.
+4. **Custom actions (`.github/actions/`) and Dependabot (`.github/dependabot.yml`)** aren't listed, but every change to them needs the user's approval, the same as below. What goes in `dependabot.yml` is in the `dependabot` skill: read it first.
 
 ## Adding or changing a workflow
 

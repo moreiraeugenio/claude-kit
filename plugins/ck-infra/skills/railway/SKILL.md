@@ -322,7 +322,7 @@ App Dockerfiles stay in the app's folder: multi-stage build, run as a non-root u
 
 ### 6a. Dependabot
 
-Every project with Dockerfiles has `.github/dependabot.yml` with a `docker` entry listing every folder that holds a Dockerfile (`infra/images/*` and the app folders). It opens a pull request when a new minor or patch of a base image comes out, and never for a major:
+Every project with Dockerfiles has `.github/dependabot.yml` with a `docker` entry listing every folder that holds a Dockerfile (`infra/images/*` and the app folders). It opens one weekly pull request with the new minors and patches of all base images, and never for a major:
 
 ```yaml
 # .github/dependabot.yml
@@ -334,6 +334,11 @@ updates:
       - /api
     schedule:
       interval: weekly
+    groups:
+      docker-minor-and-patch:
+        update-types:
+          - minor
+          - patch
     ignore:
       # A new major needs a planned migration (section 6), never an automatic PR.
       - dependency-name: "*"
@@ -341,7 +346,8 @@ updates:
 ```
 
 - Add the folder whenever you add a Dockerfile, and remove it with the Dockerfile.
-- This is GitHub automation: with the ck-github plugin, creating or changing this file needs the user's approval on the permission prompt.
+- An image can be left out when the user chooses to update it by hand (for example a Postgres tag also pinned in compose files, CI and tests). Add a comment in `dependabot.yml` with the reason and every place to change.
+- The rest of the file (other ecosystems, security updates) follows the ck-github plugin's `dependabot` skill, if it's enabled. With that plugin, creating or changing this file needs the user's approval on the permission prompt.
 - Merging a Dependabot PR doesn't deploy anything (no GitHub link, section 1). Tell the user to run `pnpm deploy:<service>` afterwards; for `database` that restarts Postgres on the new minor.
 
 ## 7. Deploy
@@ -367,7 +373,7 @@ grep -n 'project("' infra/railway/railway.ts                                    
 grep -c -- "--file infra/railway/railway.ts" infra/railway/package.json             # 2: plan and apply
 railway status --json | grep -m1 '"name"'                                           # linked project is named like the repo
 grep -rhE '^FROM ' infra/images */Dockerfile Dockerfile 2>/dev/null | grep -vE ':[0-9]+\.[0-9]+'   # should be empty: every image pins major.minor (multi-stage app builds included)
-grep -n 'package-ecosystem: docker' .github/dependabot.yml   # present, and lists every folder with a Dockerfile
+grep -n 'package-ecosystem: docker' .github/dependabot.yml   # present, and lists every folder with a Dockerfile (or a comment says why not)
 (cd infra/railway && pnpm typecheck)
 (cd infra/railway && pnpm plan --detailed-exit-code)                               # exit 0: no drift
 ```

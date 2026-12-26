@@ -16,7 +16,7 @@
       "name": "ck-infra",
       "source": "./plugins/ck-infra",
       "description": "Infrastructure conventions: all infrastructure in infra/, one folder per tool. Railway IaC in infra/railway/ (one TypeScript file per service, own package.json with plan/apply/deploy scripts), Railway project named exactly like the git repo, railway up deploys (no GitHub link), Dockerfile-built services and databases (infra/images/, images pinned to major.minor with Dependabot proposing new minors), role-based names like database / database-data, us-east4-eqdc4a region (closest to Brazil), memory and volume sizes in whole GB. OpenTofu in infra/tofu/ only for what's outside Railway: one root, a file per concern, exact pins, state in Cloudflare R2 with lockfile locking.",
-      "version": "3.2.0"
+      "version": "3.2.1"
     },
     {
       "name": "ck-git",
@@ -27,8 +27,8 @@
     {
       "name": "ck-github",
       "source": "./plugins/ck-github",
-      "description": "GitHub automation guard: no GitHub Actions workflow, custom action or Dependabot config is created, changed, deleted or run without explicit approval, and every workflow's triggers (when it runs: manual by default, push, PR, schedule) are approved in a committed .claude/github-automation.json, enforced by a PreToolUse hook.",
-      "version": "1.0.0"
+      "description": "GitHub automation guard: no GitHub Actions workflow, custom action or Dependabot config is created, changed, deleted or run without explicit approval, and every workflow's triggers (when it runs: manual by default, push, PR, schedule) are approved in a committed .claude/github-automation.json, enforced by a PreToolUse hook. Dependabot standard: weekly, one grouped PR per ecosystem for minor and patch, majors in their own PR, alerts and security updates on.",
+      "version": "1.1.0"
     },
     {
       "name": "ck",
