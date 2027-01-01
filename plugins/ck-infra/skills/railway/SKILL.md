@@ -17,11 +17,14 @@ Apply these rules to every Railway task, even if the user did not mention them. 
 | Build every service, databases included, from a `Dockerfile` in the repo (`builder: "DOCKERFILE"`) | Railway templates or managed database helpers: `railway deploy` (templates), `railway add --database`, `template()`, `postgres()`, `mysql()`, `redis()`, `mongo()`, `database()`; Nixpacks / Railpack / auto-detected builds |
 | Name the Railway project exactly like the git repo: repo `contention` → project `contention` | A random generated name (`fluffy-cat`, `resourceful-joy`), or a name that differs from the repo |
 | Name services and volumes by role: `database`, `database-data` | Names with the product, project, vendor or technology: `myapp-api`, `postgres`, `Postgres-xyz1`, `redis`, `pg-volume` |
-| Give every service and volume the smallest CPU, memory and size Railway allows (`SMALLEST_LIMITS`, `SMALLEST_VOLUME`, section 5); go higher only when required (section 5a) | Leaving limits unset (the plan maximum), or sizing up "just in case" |
-| Size memory and volumes in whole GB, only through `limits(cpu, memoryGB)` and `volumeSize(gb)` (section 5a) | Raw `memoryBytes` / `sizeMB` values, MB amounts (`500`), or fractions of a GB: the dashboard shows GB and displays anything else rounded or oddly |
+| Ask the user to confirm the vCPU and memory of **every** service before writing, applying or changing them; suggest values with the reason, and wait for the answer (section 5a) | Choosing vCPU or memory yourself, even the minimum, even inside a larger plan the user approved; leaving limits unset (the plan maximum) |
+| Give every volume the smallest size (`SMALLEST_VOLUME`, section 5); go higher only when required (section 5a) | Sizing up "just in case" |
+| Size through `limits(cpu, memoryGB)` and `volumeSize(gb)`, in whole GB or the half GB of memory the user chose (section 5a) | Raw `memoryBytes` / `sizeMB` values, or MB amounts (`500`) |
+| Name environments `prd`, always, and `dev` (development) or `hml` (homologation) only when the project needs them (section 2a) | Railway's default `production`, `staging`, or any other spelling; creating `dev` or `hml` without being asked |
+| List services and volumes directly in `resources` | `group()`, unless the user explicitly asks for a canvas group |
 | Put every service, volume and bucket in `us-east4-eqdc4a` (US East, Virginia), the region closest to Brazil (`IN_REGION`, `REGION`, `BUCKET_REGION`, section 5b) | Leaving the region unset (Railway's default), or any other region unless the user asks for it |
 
-Why: one reviewed file is the source of truth (plan before apply, no drift); all infrastructure lives under one `infra/` folder, one subfolder per tool, so adding OpenTofu doesn't scatter it; each resource has exactly one owner tool, so the tools never fight over it; the project is named like the repo, so it is easy to find in the dashboard and CLI; deploys happen only when we say so; the Dockerfile pins the image's `major.minor`, it runs the same locally, and Dependabot proposes each new minor; generic names survive switching Postgres versions or engines and keep variable references (`${{database.…}}`) stable across projects; small limits cap the bill and a runaway process, and volumes can be grown later but not shrunk; our users are in Brazil, and US East has the lowest latency to them, with every service next to its data on the private network.
+Why: one reviewed file is the source of truth (plan before apply, no drift); all infrastructure lives under one `infra/` folder, one subfolder per tool, so adding OpenTofu doesn't scatter it; each resource has exactly one owner tool, so the tools never fight over it; the project is named like the repo, so it is easy to find in the dashboard and CLI; deploys happen only when we say so; the Dockerfile pins the image's `major.minor`, it runs the same locally, and Dependabot proposes each new minor; generic names survive switching Postgres versions or engines and keep variable references (`${{database.…}}`) stable across projects; confirmed limits keep the cost and the risk of a service that is too small in the user's hands, and volumes can be grown later but not shrunk; the same short environment names everywhere make commands and dashboards predictable; our users are in Brazil, and US East has the lowest latency to them, with every service next to its data on the private network.
 
 ## 2. Names
 
@@ -38,9 +41,27 @@ Name by what the service does for the app, lowercase kebab-case. A volume is `<s
 | Scheduled job | `cron` | |
 | Object storage bucket | `storage` | |
 
-When there are two of a role, add the role-level difference, not the tech: `database-analytics`, `worker-email`. Environments are `production` and `staging`.
+When there are two of a role, add the role-level difference, not the tech: `database-analytics`, `worker-email`.
 
 The project is named exactly like the git repo, character for character: repo `contention` → project `contention`. Take the name from the `origin` remote (`basename -s .git "$(git remote get-url origin)"`), or the repo folder (`basename "$(git rev-parse --show-toplevel)"`) if there's no remote. Never accept the random name Railway generates when no name is given. The repo name appears only in the project (and `<repo>-infra` in `infra/railway/package.json`), never in service names.
+
+### 2a. Environments
+
+| Environment | Name | When |
+|---|---|---|
+| Production | `prd` | Always. The only one by default |
+| Development | `dev` | Only if the project needs one |
+| Homologation | `hml` | Only if the project needs one |
+
+Railway creates every new project with an environment called `production`, and `environments: ["prd"]` in `railway.ts` doesn't rename it: the plan goes on against the old name without a warning. Rename it right after `railway init`, before the first plan. The CLI has no command for it, but its API does, and it keeps services, volumes, data and variables:
+
+```bash
+railway environment list --json     # the id of "production"
+railway api 'mutation($id:String!,$n:String!){ environmentRename(id:$id, input:{name:$n}){ id name } }' --raw-var id=<id> --raw-var n=prd
+railway link --project <project-id> --environment prd   # the local link keeps the old name, and says "Environment is deleted"
+```
+
+Never create a new `prd` next to `production` and delete the old one: that loses the volumes. In a project that already runs, ask before renaming, and look for the old name in CI, scripts and `ctx.isEnvironment()` first.
 
 ## 3. Layout
 
@@ -75,11 +96,12 @@ The Railway CLI only looks for `.railway/railway.ts` in the current folder, so e
 ## 4. Setup flow
 
 1. `railway whoami`. If not logged in, ask the user to run `! railway login`.
-2. Link or create the project from the repo root: `railway link` (existing) or `railway init --name <repo>` (new; always pass `--name`, or Railway generates a random one). Never pick "deploy from GitHub". Then check `railway status --json`: if the project name isn't the repo name (section 2), rename it. `project("<repo>")` in `railway.ts` sets the name; if `pnpm plan` doesn't show the rename, ask the user to rename it in the dashboard (project Settings → General), since the CLI has no rename command.
+2. Link or create the project from the repo root: `railway link` (existing) or `railway init --name <repo>` (new; always pass `--name`, or Railway generates a random one). Never pick "deploy from GitHub". Rename its `production` environment to `prd` (section 2a). Then check `railway status --json`: if the project name isn't the repo name (section 2), rename it. `project("<repo>")` in `railway.ts` sets the name; if `pnpm plan` doesn't show the rename, ask the user to rename it in the dashboard (project Settings → General), since the CLI has no rename command.
 3. If `railway.json` / `railway.toml` exists: `railway config migrate` (dry run), review, then `railway config migrate --apply --delete-files`. If the project already has services: `railway config pull`. Both write to `.railway/`: move the result to `infra/railway/` (section 4a), then split it into the layout above and rename and convert services to these rules.
 4. Otherwise write the files in section 5 and the Dockerfiles in section 6. (`railway config init` only creates a single-file starter in `.railway/`; don't use it.)
-5. In `infra/railway/`: install, `pnpm typecheck`, `pnpm plan`, show the user the plan, then `pnpm apply`. Destructive changes (deletes, renames, which recreate the resource and lose volume data) need explicit user approval before `--confirm-destructive`.
-6. Deploy each service with its `deploy:<service>` script (section 7).
+5. Ask the user for the vCPU and memory of each service (section 5a), and write only what they confirmed.
+6. In `infra/railway/`: install, `pnpm typecheck`, `pnpm plan`, show the user the plan, then `pnpm apply`. Destructive changes (deletes, renames, which recreate the resource and lose volume data) need explicit user approval before `--confirm-destructive`.
+7. Deploy each service with its `deploy:<service>` script (section 7).
 
 ### 4a. Migrating the old layout
 
@@ -125,6 +147,7 @@ Replace `<repo>` with the git repo's name (section 2). Add a `deploy:<service>` 
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "types": []
   },
@@ -151,12 +174,13 @@ const wholeGB = (gb: number) => {
 };
 
 /**
- * Per-replica limits: vCPU and memory in whole GB. Every service starts at SMALLEST_LIMITS.
- * Pass `limits(cpu, memoryGB)` instead only with a comment saying why the minimum is not enough.
+ * Per-replica limits: vCPU, and memory in whole GB or exactly 0.5. There is no default on purpose:
+ * the user confirms the values of every service.
  */
 export const limits = (cpu: number, memoryGB: number) =>
-  ({ limitOverride: { containers: { cpu, memoryBytes: wholeGB(memoryGB) * 1_000_000_000 } } }) as const;
-export const SMALLEST_LIMITS = limits(0.5, 1);
+  ({
+    limitOverride: { containers: { cpu, memoryBytes: (memoryGB === 0.5 ? 0.5 : wholeGB(memoryGB)) * 1_000_000_000 } },
+  }) as const;
 
 /**
  * Region for every service and volume: US East (Virginia), the closest to Brazil.
@@ -181,14 +205,14 @@ export const API_DOMAIN = "api.example.com";
 
 ```ts
 import { service, volume } from "railway/iac";
-import { IN_REGION, SMALLEST_LIMITS, SMALLEST_VOLUME, dockerfile } from "../shared";
+import { IN_REGION, SMALLEST_VOLUME, dockerfile, limits } from "../shared.ts";
 
 /** Postgres built from infra/images/database/Dockerfile, data on the database-data volume. */
 export function database() {
   const data = volume("database-data", SMALLEST_VOLUME);
   const db = service("database", {
     build: dockerfile,
-    deploy: SMALLEST_LIMITS,
+    deploy: limits(<vCPU>, <GB>), // the values the user confirmed
     ...IN_REGION,
     volumeMounts: { "/var/lib/postgresql/data": data },
     env: {
@@ -206,7 +230,7 @@ export function database() {
 
 ```ts
 import { service, type ResourceNode } from "railway/iac";
-import { API_DOMAIN, IN_REGION, SMALLEST_LIMITS, WEB_ORIGIN, dockerfile } from "../shared";
+import { API_DOMAIN, IN_REGION, WEB_ORIGIN, dockerfile, limits } from "../shared.ts";
 
 /** HTTP API built from api/Dockerfile. Takes the services it depends on. */
 export function api(db: ResourceNode) {
@@ -215,7 +239,7 @@ export function api(db: ResourceNode) {
 
   return service("api", {
     build: dockerfile,
-    deploy: SMALLEST_LIMITS,
+    deploy: limits(<vCPU>, <GB>), // the values the user confirmed
     ...IN_REGION,
     healthcheck: "/health",
     domains: [API_DOMAIN],
@@ -230,9 +254,9 @@ export function api(db: ResourceNode) {
 `infra/railway/railway.ts`:
 
 ```ts
-import { defineRailway, group, project } from "railway/iac";
-import { api } from "./services/api";
-import { database } from "./services/database";
+import { defineRailway, project } from "railway/iac";
+import { api } from "./services/api.ts";
+import { database } from "./services/database.ts";
 
 /**
  * <repo>'s Railway infrastructure. Each service lives in its own file under ./services.
@@ -251,35 +275,41 @@ export default defineRailway(() => {
   const backend = api(db);
 
   return project("<repo>", { // exactly the git repo's name
-    environments: ["production"],
-    resources: [group("Backend", [backend, db, data])],
+    environments: ["prd"],
+    resources: [backend, db, data],
   });
 });
 ```
 
 - One file per service in `services/`, named exactly like the service (`services/worker-email.ts` → `service("worker-email")`). Each exports a function that takes the nodes it depends on and returns its service, plus any volume it owns. `railway.ts` only wires and lists them; no service config there.
-- Pass `ctx` (the `defineRailway` callback's argument) into a service function only when it varies by environment (`ctx.isEnvironment("production")`).
+- Pass `ctx` (the `defineRailway` callback's argument) into a service function only when it varies by environment (`ctx.isEnvironment("prd")`).
 - `shared.ts` holds only what two or more services use. Something used by one service stays in its file.
 - No `source` key on any service: no repo, no image. Code arrives only through `railway up`. Don't write `source: empty()`: Railway stores no source as `null`, so the plan shows `source.type (null → "empty")` after every apply and never reaches zero changes (`source: null` doesn't typecheck).
 - Secrets: generate with `"${{secret(32)}}"` or set out of band with `railway variable set` and keep them in the file as `preserve()`. Never commit real secret values. Don't use `ctx.randomString()` for secrets: it is a deterministic hash.
 - Wire services with Railway references (`${{database.VAR}}`, or `db.env.VAR` for a whole value) over the private network (`RAILWAY_PRIVATE_DOMAIN`). No public TCP proxy on a database unless the user asks.
 - Values OpenTofu creates (an API key for an outside service, say) are set with `railway variable set` and kept here as `preserve()`. Values OpenTofu needs from Railway (a custom domain's CNAME target) go into its tfvars. Apply Railway first, then OpenTofu.
-- Group resources on the canvas with `group()` (e.g. `Backend`, `Workers`). Every service and volume must be in `resources`: omitting one deletes it on the next apply.
+- Every service and volume must be in `resources`: omitting one deletes it on the next apply. List them directly. Use `group()` only when the user explicitly asks for a canvas group: it is only visual.
+- Import between these files with the `.ts` extension: the CLI loads them with Node, which doesn't find them without it.
 
 ### 5a. Sizing
 
-Every `service()` gets `deploy: SMALLEST_LIMITS` and every `volume()` gets `SMALLEST_VOLUME`. Unset limits default to the plan maximum, so always set them.
+**vCPU and memory are the user's decision, for every service, every time.** Before writing `limits(...)` for a new service, or changing the one of an existing service:
 
-Go above the minimum only when there is a concrete reason, and write that reason in a comment next to the value:
-- the image documents a higher floor, such as a search engine or JVM that needs at least 1-2 GB of heap;
-- the service was OOM-killed or CPU-throttled at the current limit (check `railway logs` and the service metrics);
-- the data, or its known growth, does not fit in the volume.
+1. Suggest a vCPU and a memory value per service, each with its reason: what the image documents, or a peak you measured (`/sys/fs/cgroup/memory.peak` and `memory.stat` inside the container).
+2. Ask the user to confirm or change them, service by service, and wait. An approval of the plan as a whole is not a confirmation if the values and the reasons were not in front of them.
+3. Write exactly what they answered, and a comment when there is a reason worth keeping.
 
-Raise in small whole-GB steps (`limits(1, 2)`, `volumeSize(2)`), not to the plan maximum. When raising, set `deploy: limits(...)` in the service's own file, or `volume("<name>", volumeSize(2))` for a volume. Memory and volume sizes are always whole GB: never write `memoryBytes` or `sizeMB` directly, and never pass MB amounts or fractions (`limits(1, 0.5)`, `volumeSize(500)`); `wholeGB()` throws on fractions, so `pnpm plan` fails on them.
+If a service is OOM-killed or throttled, report it with the numbers and suggest a new value: don't raise it yourself. Suggest small steps, not the plan maximum. `limits(0.5, 0.5)` is the smallest Railway is known to accept, and it documents no floor. Unset limits default to the plan maximum, so always set them.
 
-The `SMALLEST_*` values in `shared.ts` are the smallest values Railway is known to accept (Railway does not document a floor). If `pnpm plan` or `pnpm apply` rejects them, change only the constant, to the smallest whole-GB value it accepts. Never shrink an existing volume below its current size: Railway can only grow volumes.
+Memory is in whole GB, or exactly half a GB. Other fractions and MB amounts throw in `pnpm plan`.
 
-Migrating MB-based sizing (older versions of these rules used `limits(cpu, memoryMB)`, `SMALLEST_LIMITS = limits(0.5, 500)` and `sizeMB: 500`): replace the helpers in `shared.ts` with the ones above, convert every `limits(cpu, <MB>)` to whole GB rounded **up** (`500` → `1`, `1500` → `2`), and every volume's `sizeMB` to `volumeSize(<GB>)` rounded up. Rounding up only grows resources, so no volume shrinks. Show the user the `pnpm plan` output (it resizes services and volumes) and get approval before `pnpm apply`.
+Every `volume()` gets `SMALLEST_VOLUME`, whole GB only. Go above it, as `volume("<name>", volumeSize(2))`, when the data or its known growth doesn't fit, with that reason in a comment. Never shrink an existing volume: Railway can only grow them.
+
+Migrating older versions of these rules:
+- `limits(cpu, <MB>)`: convert to GB rounded **up** (`500` → `0.5`, `1500` → `2`), and every volume's `sizeMB` to `volumeSize(<GB>)` rounded up. Rounding up only grows resources, so no volume shrinks.
+- `SMALLEST_LIMITS`: replace each use with `limits(...)` and the same values, then ask the user to confirm them.
+
+Show the user the `pnpm plan` output and get approval before `pnpm apply`.
 
 ### 5b. Region
 
@@ -354,7 +384,7 @@ updates:
 
 From `infra/railway/`: `pnpm deploy:<service>`. Each script runs `railway up <folder> --path-as-root --service <name> --ci` from the repo root with the git short SHA as the message, so it streams the build and fails if the build fails. Add the script whenever you add a service.
 
-After a deploy, check it is healthy: `railway deployment list --service <name> --json` and `railway logs --service <name> --lines 100`. Don't report success until a check passes. For another environment, add `--environment staging` (or a `deploy:<service>:staging` script).
+After a deploy, check it is healthy: `railway deployment list --service <name> --json` and `railway logs --service <name> --lines 100`. Don't report success until a check passes. For another environment, add `--environment hml` (or a `deploy:<service>:hml` script).
 
 For CI, use a `RAILWAY_TOKEN` project token and run the same scripts (`pnpm apply --yes`, `pnpm deploy:<service>`). Still no GitHub link.
 
@@ -364,11 +394,14 @@ For CI, use a `RAILWAY_TOKEN` project token and run the same scripts (`pnpm appl
 find . \( -name "railway.json" -o -name "railway.toml" -o -name ".railway" \) -not -path "*/node_modules/*"   # should be empty
 grep -rnE "github\(|repo:|template\(|postgres\(|mysql\(|redis\(|mongo\(|[^a-z]database\(\"|NIXPACKS|RAILPACK|empty\(|source:" infra/railway --include=*.ts --exclude-dir=node_modules   # should be empty
 grep -rn 'service("\|volume("' infra/railway/services                              # names follow section 2, file name = service name
-grep -rLE "SMALLEST_LIMITS|limits\(" infra/railway/services                         # should be empty: every service has limits
+grep -rL "limits(" infra/railway/services                                           # should be empty: every service has limits, confirmed by the user
+grep -rnE "SMALLEST_LIMITS|group\(" infra/railway --include=*.ts --exclude-dir=node_modules   # should be empty, unless the user asked for a group
 grep -rn 'volume("[^"]*")' infra/railway/services                                  # should be empty: every volume has a size
 grep -rnE "memoryBytes|sizeMB|memoryMB" infra/railway --include=*.ts --exclude-dir=node_modules | grep -v "^infra/railway/shared.ts:.*wholeGB("  # should be empty: sizes only via limits(cpu, GB) / volumeSize(GB)
 grep -rL "IN_REGION\|regions:" infra/railway/services                               # should be empty: every service has a region
 grep -n 'REGION = ' infra/railway/shared.ts                                         # us-east4-eqdc4a, unless the user chose another
+grep -n 'environments:' infra/railway/railway.ts                                        # only "prd", plus "dev" / "hml" if needed
+railway environment list --json | grep '"name"'                                       # the same names
 grep -n 'project("' infra/railway/railway.ts                                        # the repo's name
 grep -c -- "--file infra/railway/railway.ts" infra/railway/package.json             # 2: plan and apply
 railway status --json | grep -m1 '"name"'                                           # linked project is named like the repo

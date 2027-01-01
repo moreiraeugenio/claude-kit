@@ -15,7 +15,7 @@ Apply these rules to every OpenTofu / Terraform task, even if the user did not m
 | Give every resource exactly one owner tool | The same resource in OpenTofu and in Railway IaC, or created by hand in a dashboard |
 | Keep it in one root module in `infra/tofu/`, one `.tf` file per concern (section 3) | One root (and state) per service, `main.tf` holding everything, or `.tf` files outside `infra/tofu/` |
 | Store state in the shared Cloudflare R2 bucket `tofu-state`, key `<repo>/terraform.tfstate`, with `use_lockfile = true` (section 4) | Local state, committed `*.tfstate`, a DynamoDB lock table, or a paid backend (Terraform Cloud, S3 + DynamoDB) |
-| One workspace per environment, named like the Railway environment (`production`, `staging`), each with its `<env>.tfvars` | Environment differences through copied folders, or `default` as a real environment |
+| One workspace per environment, named like the Railway environment (`prd` always; `dev` and `hml` only if the project has them), each with its `<env>.tfvars` | Environment differences through copied folders, or `default` as a real environment |
 | Pin `required_version` and every provider to an exact version; commit `.terraform.lock.hcl` | `~>` / `>=` constraints, or an ignored lock file |
 | Pass secrets and provider tokens through environment variables (`TF_VAR_*`, `CLOUDFLARE_API_TOKEN`, `AWS_*`); mark secret variables `sensitive = true` | Secrets in `.tfvars`, in `.tf` defaults, or in outputs that aren't `sensitive` |
 | Name resources by role, like Railway services: `cloudflare_dns_record.api`, `aws_s3_bucket.storage` | Names with the product, project or a random suffix: `myapp_api_dns`, `bucket1` |
@@ -39,8 +39,8 @@ infra/
     outputs.tf
     dns.tf                   # one file per concern, named after it
     email.tf
-    production.tfvars        # non-secret values for each environment
-    staging.tfvars
+    prd.tfvars               # non-secret values for each environment
+    hml.tfvars               # only if the project has it
     .terraform.lock.hcl      # committed
 ```
 
@@ -129,7 +129,7 @@ resource "cloudflare_dns_record" "api" {
 }
 ```
 
-`infra/tofu/production.tfvars`:
+`infra/tofu/prd.tfvars`:
 
 ```hcl
 zone_id    = "0123456789abcdef0123456789abcdef"
@@ -148,9 +148,9 @@ Run from the repo root with `-chdir`, so the commands are the same everywhere:
 
 ```bash
 tofu -chdir=infra/tofu init
-tofu -chdir=infra/tofu workspace select -or-create production
-tofu -chdir=infra/tofu plan -var-file=production.tfvars -out=production.tfplan
-tofu -chdir=infra/tofu apply production.tfplan
+tofu -chdir=infra/tofu workspace select -or-create prd
+tofu -chdir=infra/tofu plan -var-file=prd.tfvars -out=prd.tfplan
+tofu -chdir=infra/tofu apply prd.tfplan
 ```
 
 - Always plan to a file, show the user the plan, then apply that file. Anything that destroys or replaces a resource (`-/+`, `destroy`) needs the user's explicit approval first. Delete the `.tfplan` file after applying, and gitignore `*.tfplan`: it can hold secret values.
@@ -171,7 +171,7 @@ git ls-files infra/tofu | grep -c '.terraform.lock.hcl'                         
 grep -rniE '(token|secret|password|key)\s*=' infra/tofu --include=*.tfvars          # should be empty: no secrets in tfvars
 tofu -chdir=infra/tofu fmt -check -recursive
 tofu -chdir=infra/tofu validate
-tofu -chdir=infra/tofu plan -var-file=production.tfvars -detailed-exitcode          # exit 0: no drift
+tofu -chdir=infra/tofu plan -var-file=prd.tfvars -detailed-exitcode          # exit 0: no drift
 ```
 
 Fix anything these find in the project you are working on.
